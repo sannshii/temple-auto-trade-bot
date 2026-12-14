@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temple Auto Trade - Dashboard</title>
+    <meta name="description" content="Real-time dashboard for Temple Canton automated trading bot with manual trade controls.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="/socket.io/socket.io.js"></script>
+    <script defer src="app.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>TEMPLE <span class="accent">AUTO</span> TRADE</h1>
+            <div class="header-controls">
+                <div class="pair-switcher" style="flex-wrap: wrap;">
+                    <button class="pair-switch-btn active" data-pair="CBTC/USDCx">CBTC/USDCx</button>
+                    <button class="pair-switch-btn" data-pair="CC/USDCx">CC/USDCx</button>
+                    <button class="pair-switch-btn" data-pair="BETH/USDCx">BETH/USDCx</button>
+                    <button class="pair-switch-btn" data-pair="cSOL/USDCx">cSOL/USDCx</button>
+                    <button class="pair-switch-btn" data-pair="CHYPE/USDCx">CHYPE/USDCx</button>
+                    <button class="pair-switch-btn" data-pair="eXAU/USDCx">eXAU/USDCx</button>
+                    <button class="pair-switch-btn" data-pair="eXAG/USDCx">eXAG/USDCx</button>
+                    <button class="pair-switch-btn" data-pair="SBC/USDCx">SBC/USDCx</button>
+                </div>
+                <div class="status-indicator offline" id="live-indicator" style="opacity: 0.5; color: var(--danger-red);">
+                    <span>Offline</span>
+                </div>
+                <div class="bot-control">
+                    <div class="rate-limit-control" style="display: flex; align-items: center; gap: 5px; margin-right: 15px; background: rgba(0,0,0,0.2); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+                        <label for="orders-per-min" style="font-size: 0.75rem; color: var(--text-secondary); font-weight: 600;">SPEED:</label>
+                        <input type="number" id="orders-per-min" value="25" min="1" max="30" style="width: 45px; background: transparent; border: none; color: var(--accent-blue); font-family: monospace; font-weight: bold; font-size: 0.9rem; outline: none; text-align: center;">
+                        <span style="font-size: 0.7rem; color: var(--text-secondary);">/min</span>
+                    </div>
+                    <div id="bot-status-badge" class="bot-badge bot-stopped">▶ OFFLINE</div>
+                    <button id="bot-toggle-btn" class="bot-stop-btn" title="Stop trading bot">
+                        ⏸ Stop Bot
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="grid">
+            <!-- Phase Panel -->
+            <div class="card phase-card">
+                <h2>Current Phase</h2>
+                <div id="current-phase" class="phase-display text-glow">INIT</div>
+                <div id="phase-guard-container" style="text-align: center; margin-top: -0.25rem;">
+                    <div id="pump-dump-guard" class="guard-badge guard-normal">🛡️ GUARD: ACTIVE</div>
+                </div>
+            </div>
+
+            <!-- Stats Panel -->
+            <div class="card stats-card">
+                <h2>Bot Statistics</h2>
+                <div class="stat-row">
+                    <span>Successful Trades</span>
+                    <span id="successful-trades" class="stat-value">0</span>
+                </div>
+                <div class="stat-row" id="oracle-price-row">
+                    <span>Oracle Price (CBTC)</span>
+                    <span id="oracle-price" class="stat-value">$0.00</span>
+                </div>
+            </div>
+
+            <!-- Balances Panel -->
+            <div class="card balances-card">
+                <h2>Trading Balances</h2>
+                <div class="balance-item">
+                    <span class="asset" id="base-asset-label">CBTC</span>
+                    <span id="bal-cbtc" class="amount">0.0000</span>
+                </div>
+                <div class="balance-item">
+                    <span class="asset" id="quote-asset-label">USDCx</span>
+                    <span id="bal-usda" class="amount">0.00</span>
+                </div>
+                <div class="balance-item">
+                    <span class="asset">Prepaid Fee (<span id="fee-asset-label">USDCx</span>)</span>
+                    <span id="bal-fee" class="amount">0.0000</span>
+                </div>
+                <div class="balance-item">
+                    <span class="asset">Reward (CC)</span>
+                    <span id="bal-cc" class="amount text-glow reward-glow">0.0000</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- MTD Rewards Panel -->
+        <div class="card mtd-rewards-card">
+            <h2>🏆 MTD Rewards <span class="live-badge">LIVE</span></h2>
+            <div class="mtd-grid">
+                <div class="mtd-stat mtd-main">
+                    <div class="mtd-label">CC Earned (30d)</div>
+                    <div class="mtd-value reward-glow" id="mtd-cc-30d">0.000</div>
+                </div>
+                <div class="mtd-stat">
+                    <div class="mtd-label">Total CC Earned</div>
+                    <div class="mtd-value" id="mtd-cc-total">0.000</div>
+                </div>
+                <div class="mtd-stat">
+                    <div class="mtd-label">MTD Transactions</div>
+                    <div class="mtd-value accent-blue" id="mtd-txn-30d">0</div>
+                </div>
+                <div class="mtd-stat">
+                    <div class="mtd-label">Total Transactions</div>
+                    <div class="mtd-value" id="mtd-txn-total">0</div>
+                </div>
+                <div class="mtd-stat">
+                    <div class="mtd-label">MTD Volume</div>
+                    <div class="mtd-value accent-yellow" id="mtd-vol-30d">$0.00</div>
+                </div>
+                <div class="mtd-stat">
+                    <div class="mtd-label">Updated</div>
+                    <div class="mtd-value mtd-updated" id="mtd-updated">—</div>
+                </div>
+                <div class="mtd-stat mtd-main" style="grid-column: 1 / -1;">
+                    <div class="mtd-label">Est. Reward Value (30d)</div>
+                    <div style="display: flex; gap: 1.5rem; align-items: baseline; flex-wrap: wrap;">
+                        <div class="mtd-value accent-yellow" id="mtd-est-usd" style="font-size: 1.4rem;">$0.00</div>
+                        <div class="mtd-value" id="mtd-est-idr" style="font-size: 1.1rem; color: var(--text-gray);">Rp 0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pricing Mode Panel -->
+        <div class="card mode-card" id="pricing-mode-card">
+            <h2>🔀 Pricing Mode <span id="mode-badge" class="mode-badge mode-oracle">ORACLE</span></h2>
+            <div class="mode-grid">
+                <div class="mode-toggle-group">
+                    <button id="btn-mode-oracle" class="mode-btn active" data-mode="oracle">
+                        📡 Oracle Mode
+                        <span class="mode-desc">Live Bybit price ± offset</span>
+                    </button>
+                    <button id="btn-mode-orderbook" class="mode-btn" data-mode="orderbook">
+                        📖 Temple Price Mode
+                        <span class="mode-desc">Live Temple Orderbook price</span>
+                    </button>
+                </div>
+                <div class="mode-info-box" id="mode-info-oracle">
+                    <div class="mode-info-label">Oracle Price (Bybit)</div>
+                    <div class="mode-info-value" id="mode-oracle-price">$—</div>
+                    <div class="mode-info-sub">Buy: <span id="mode-oracle-buy">—</span> &nbsp;|&nbsp; Sell: <span id="mode-oracle-sell">—</span></div>
+                </div>
+                <div class="mode-info-box mode-info-hidden" id="mode-info-orderbook">
+                    <div class="mode-info-label">Temple Best Bid / Ask (Live)</div>
+                    <div class="mode-info-value accent-yellow" id="mode-ob-midprice" style="font-size:0.95rem; letter-spacing:0.02em">Bid: $— | Ask: $—</div>
+                    <div class="mode-info-sub" style="margin-top:0.35rem">
+                        Target Buy (Bid + 1): <span id="mode-ob-buy-target" class="buy-color">—</span>
+                    </div>
+                    <div class="mode-info-sub" style="margin-top:0.2rem">
+                        Target Sell (Ask - 1): <span id="mode-ob-sell-target" class="sell-color">—</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Spread Control Panel -->
+        <div class="card spread-card" id="spread-control-card">
+            <h2>⚙️ Spread Control <span class="live-badge">LIVE</span></h2>
+            <div class="spread-grid">
+                <div class="spread-control">
+                    <label for="buy-offset-slider">Buy Offset (buy below oracle)</label>
+                    <div class="slider-row">
+                        <input type="range" id="buy-offset-slider" min="0" max="500" step="1" value="20">
+                        <input type="number" id="buy-offset-input" class="offset-input" min="0" max="500" step="1" value="20">
+                        <span class="offset-unit">USD</span>
+                    </div>
+                    <div class="spread-preview">
+                        Buy at: <span id="buy-price-preview" class="price-preview buy-color">—</span>
+                    </div>
+                </div>
+                <div class="spread-divider"></div>
+                <div class="spread-control">
+                    <label for="sell-offset-slider">Sell Offset (sell above oracle)</label>
+                    <div class="slider-row">
+                        <input type="range" id="sell-offset-slider" min="0" max="500" step="1" value="0">
+                        <input type="number" id="sell-offset-input" class="offset-input" min="0" max="500" step="1" value="0">
+                        <span class="offset-unit">USD</span>
+                    </div>
+                    <div class="spread-preview">
+                        Sell at: <span id="sell-price-preview" class="price-preview sell-color">—</span>
+                    </div>
+                </div>
+                <div class="spread-apply-col">
+                    <div class="spread-summary">
+                        Total Spread: <span id="total-spread" class="spread-total">20</span> USD
+                    </div>
+                    <button id="apply-spread-btn" class="apply-btn">Apply</button>
+                    <div id="spread-status" class="spread-status"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pump/Dump Guard Config Card -->
+        <div class="card guard-config-card" id="guard-config-card" style="margin-bottom: 1.5rem;">
+            <h2>
+                <span>🛡️ Pump/Dump Guard Config & Analytics</span>
+                <span class="live-badge" style="background: rgba(124, 58, 237, 0.15); color: #a78bfa; border-color: rgba(124, 58, 237, 0.3);">MONITORING ACTIVE</span>
+            </h2>
+            <div class="guard-grid" style="display: grid; grid-template-columns: 1fr auto 1fr auto; align-items: center; gap: 1.5rem;">
+                <!-- Window Size Slider -->
+                <div class="guard-control">
+                    <label style="display: block; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.75rem; font-weight: 600; text-transform: uppercase;">ROLLING WINDOW SIZE</label>
+                    <div class="slider-row" style="display: flex; align-items: center; gap: 0.75rem;">
+                        <input type="range" id="guard-window-slider" min="3" max="60" value="10">
+                        <input type="number" id="guard-window-input" class="offset-input" min="3" max="60" value="10">
+                        <span class="offset-unit" style="min-width: 35px;">Sec</span>
+                    </div>
+                    <div class="spread-preview" style="margin-top: 0.6rem; font-size: 0.85rem; color: var(--text-secondary);">
+                        Window duration to track volatility.
+                    </div>
+                </div>
+
+                <div class="spread-divider" style="width: 1px; height: 80px; background: var(--border-color);"></div>
+
+                <!-- Threshold Slider -->
+                <div class="guard-control">
+                    <label style="display: block; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.75rem; font-weight: 600; text-transform: uppercase;">VOLATILITY THRESHOLD (%)</label>
+                    <div class="slider-row" style="display: flex; align-items: center; gap: 0.75rem;">
+                        <input type="range" id="guard-threshold-slider" min="0.01" max="1.00" step="0.01" value="0.05">
+                        <input type="number" id="guard-threshold-input" class="offset-input" min="0.01" max="1.00" step="0.01" value="0.05" style="width: 85px;">
+                        <span class="offset-unit" style="min-width: 35px;">%</span>
+                    </div>
+                    <div class="spread-preview" style="margin-top: 0.6rem; font-size: 0.85rem; color: var(--text-secondary);">
+                        Threshold to block BUY/SELL orders.
+                    </div>
+                </div>
+
+                <!-- Live Analytics & Apply Col -->
+                <div class="guard-apply-col" style="display: flex; flex-direction: column; align-items: center; gap: 0.5rem; min-width: 200px;">
+                    <div class="live-volatility-box" style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.55rem 0.8rem; text-align: center; width: 100%;">
+                        <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">Rolling Change</div>
+                        <div id="live-rolling-change" style="font-size: 1.15rem; font-weight: 800; font-family: monospace; color: var(--success-green);">+0.000% (+$0.00)</div>
+                        <div style="font-size: 0.68rem; color: var(--text-secondary); margin-top: 0.2rem; font-family: monospace;">
+                            Base: $<span id="live-base-price">—</span> | Oracle: $<span id="live-oracle-price">—</span>
+                        </div>
+                    </div>
+                    <button id="apply-guard-btn" class="apply-btn" style="width: 100%; background: linear-gradient(135deg, #7c3aed, #4f46e5);">Apply Settings</button>
+                    <button id="toggle-guard-btn" class="apply-btn" style="width: 100%; background: #ef4444; margin-top: 0.5rem; transition: background 0.3s ease;">Turn OFF Guard</button>
+                    <div id="guard-status-msg" style="font-size: 0.75rem; font-weight: 600; min-height: 1rem; color: var(--success-green); text-align: center; margin-top: 0.5rem;"></div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Today's Cumulative Recap Panel -->
+        <div class="card recap-24h-card">
+            <h2>📊 Today's Cumulative Recap <span class="live-badge">REAL-TIME</span></h2>
+            <p class="recap-desc" style="color: var(--text-gray); font-size: 0.85rem; margin-top: -0.5rem; margin-bottom: 1.25rem;">
+                Real-time cumulative tracking of gas fees spent and Canton Coin (CC) rewards earned today, automatically reset at midnight.
+            </p>
+            <div class="recap-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem;">
+                <div class="recap-box fee-recap" style="background: rgba(239, 68, 68, 0.05); border: 1px solid rgba(239, 68, 68, 0.15); border-radius: 12px; padding: 1.25rem; text-align: center; transition: transform 0.2s ease;">
+                    <div style="font-size: 1.75rem; margin-bottom: 0.5rem;">🔥</div>
+                    <div class="recap-label" style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-gray); margin-bottom: 0.25rem;">Total Fees Spent (Today)</div>
+                    <div class="recap-value" id="recap-fees" style="font-size: 1.85rem; font-weight: 700; color: #ef4444; font-family: monospace;">0.000000 CC</div>
+                    <div class="recap-sub" style="font-size: 0.75rem; color: var(--text-gray); margin-top: 0.35rem;">Deposit & Loop network gas fees spent today</div>
+                </div>
+                <div class="recap-box reward-recap" style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.15); border-radius: 12px; padding: 1.25rem; text-align: center; transition: transform 0.2s ease;">
+                    <div style="font-size: 1.75rem; margin-bottom: 0.5rem;">💎</div>
+                    <div class="recap-label" style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-gray); margin-bottom: 0.25rem;">Total Rewards Earned (Today)</div>
+                    <div class="recap-value" id="recap-rewards" style="font-size: 1.85rem; font-weight: 700; color: #10b981; font-family: monospace;">0.000000 CC</div>
+                    <div class="recap-sub" style="font-size: 0.75rem; color: var(--text-gray); margin-top: 0.35rem;">Canton Coin rewards earned from trading today</div>
+                </div>
+            </div>
+            
+            <!-- Daily History Table -->
+            <div class="daily-ledger-section" style="margin-top: 1.5rem; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 1.25rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                    <h3 style="font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-gray); margin: 0;">📅 Daily History</h3>
+                    <select id="ledger-month-select" style="background: rgba(18, 18, 18, 0.85); color: #fff; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; padding: 0.25rem 0.5rem; font-size: 0.8rem; cursor: pointer; outline: none; font-family: 'Inter', sans-serif;">
+                        <!-- Options populated dynamically -->
+                    </select>
+                </div>
+                <div style="overflow-x: auto; max-height: 250px; overflow-y: auto; border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 8px;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem; text-align: left;">
+                        <thead>
+                            <tr style="background: rgba(255, 255, 255, 0.02); border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: var(--text-gray);">
+                                <th style="padding: 0.5rem 0.75rem;">Date</th>
+                                <th style="padding: 0.5rem 0.75rem; text-align: center; color: var(--accent-blue);">Total Tx</th>
+                                <th style="padding: 0.5rem 0.75rem; text-align: right; color: #ef4444;">Total Fees</th>
+                                <th style="padding: 0.5rem 0.75rem; text-align: right; color: #10b981;">Total Rewards</th>
+                                <th style="padding: 0.5rem 0.75rem; text-align: right; color: #a78bfa;">Net Profit</th>
+                            </tr>
+                        </thead>
+                        <tbody id="daily-ledger-tbody">
+                            <tr>
+                                <td colspan="5" style="padding: 1rem; text-align: center; color: var(--text-gray);">No historical data recorded for today yet.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <!-- Monthly Total Summary Bar -->
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 0.65rem; padding: 0.6rem 0.75rem; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; gap: 1rem;">
+                    <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-gray); white-space: nowrap;">📊 Monthly Total</span>
+                    <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; justify-content: flex-end;">
+                        <span style="font-size: 0.8rem; color: var(--text-gray);">Tx: <strong id="ledger-total-tx" style="color: var(--accent-blue); font-family: monospace; margin-left: 4px;">—</strong></span>
+                        <span style="font-size: 0.8rem; color: var(--text-gray);">Fees: <strong id="ledger-total-fees" style="color: #ef4444; font-family: monospace; margin-left: 4px;">—</strong></span>
+                        <span style="font-size: 0.8rem; color: var(--text-gray);">Rewards: <strong id="ledger-total-rewards" style="color: #10b981; font-family: monospace; margin-left: 4px;">—</strong></span>
+                        <span style="font-size: 0.8rem; color: var(--text-gray); border-left: 1px solid rgba(255,255,255,0.1); padding-left: 1.25rem;">Net Profit: <strong id="ledger-total-profit" style="font-family: monospace; margin-left: 4px;">—</strong> <strong id="ledger-total-profit-usd" style="font-family: monospace; font-size: 0.75rem; opacity: 0.75;"></strong></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Terminal Panel -->
+        <div class="card terminal-card">
+            <h2>Activity Log</h2>
+            <div id="terminal" class="terminal-window">
+                <!-- Logs will be appended here -->
+            </div>
+        </div>
+    </div>
+</body>
+</html>
